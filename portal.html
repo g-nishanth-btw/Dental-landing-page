@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>My account | Aurelle Dental</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Manrope:wght@400;700&display=swap" rel="stylesheet">
+<style>*{box-sizing:border-box}body{margin:0;font:16px/1.6 Manrope,sans-serif;background:#F8F7F2;color:#29383B}h1,h2{font-family:'Cormorant Garamond',serif;color:#142D3B;line-height:1.1}h1{font-size:2.6rem}
+header{background:#142D3B;padding:14px 20px}header a{color:#fff;font:600 1.6rem 'Cormorant Garamond',serif;text-decoration:none}main{max-width:720px;margin:auto;padding:20px}
+input,select,textarea,button{font:inherit;width:100%;padding:12px;margin:5px 0;border:1px solid #9bb}button{background:#142D3B;color:#fff;cursor:pointer}button.alt{background:none;color:#146F6D}
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px}article{background:#fff;border-left:4px solid #168C89;padding:16px;margin:12px 0;overflow-wrap:anywhere}</style></head><body>
+<header><a href="index.html">Aurelle Dental</a></header><main><p id="msg" role="status"></p><div id="v"></div></main>
+<script>
+const API_URL="https://script.google.com/macros/s/AKfycbwz6HFFGvBETkvSPYtyzWIyynDq05ngsFG4Vt_HkbOOgAd3B0WQSOv0dl9XCduZgUdwTw/exec"; // same /exec URL as in index.html
+const $=s=>document.querySelector(s),V=$('#v');let token=sessionStorage.getItem('t'),D,busy=false;
+const el=(tag,text,to=V)=>{const e=document.createElement(tag);e.textContent=text||'';to.append(e);return e};
+const say=t=>$('#msg').textContent=t;
+async function api(action,d={}){if(!API_URL)throw new Error('Accounts are not connected yet.');const r=await(await fetch(API_URL,{method:'POST',body:JSON.stringify({...d,action,token})})).json();
+if(!r.ok){if(r.error==='SIGNIN'){signOut();throw new Error('Please sign in again.')}throw new Error(r.error)}return r}
+const run=async f=>{if(busy)return;busy=true;say('Please wait…');try{say('');await f()}catch(e){say(e.message)}busy=false};
+const F={name:['Full name'],phone:['Mobile number','tel'],email:['Email','email'],login:['Email or mobile number'],password:['Password','password'],code:['Code sent to your email'],date:['Preferred date','date'],time:['Preferred time',['Morning (9 am to 12 pm)','Afternoon (12 to 4 pm)','Evening (4 to 8 pm)']],treatment:['Treatment',['Dental Implants','Teeth Whitening','Root Canal Treatment','Dental Braces','Invisalign / Clear Aligners','Dental Crowns and Bridges','Veneers and Smile Makeovers','Teeth Cleaning and Scaling','Pediatric Dentistry','Wisdom Tooth Removal']],message:['Message (optional)']};
+function form(keys,label,done,values={},to=V){const f=el('form','',to);keys.forEach(k=>{const[t,type]=F[k],l=el('label',t,f);let i;if(Array.isArray(type)){i=el('select','',l);type.forEach(o=>i.add(new Option(o)))}else{i=el('input','',l);i.type=type||'text';if(k==='date')i.min=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'})}i.name=k;i.value=values[k]||i.value;i.required=k!=='message'&&k!=='code'});
+el('button',label,f);f.onsubmit=e=>{e.preventDefault();run(()=>done(Object.fromEntries(new FormData(f)),f))};return f}
+const codeButton=f=>{const b=el('button','Email me a code',f);b.type='button';b.className='alt';f.insertBefore(b,f.lastElementChild.previousSibling);b.onclick=()=>run(async()=>{await api('code',{email:f.email.value});say('Code sent. Check your email.')})};
+const link=(t,fn)=>{const b=el('button',t);b.className='alt';b.onclick=()=>{say('');fn()}};
+const start=t=>{V.textContent='';el('h1',t)};
+function signIn(){start('Welcome back');form(['login','password'],'Sign in',async d=>{token=(await api('login',d)).token;sessionStorage.setItem('t',token);await load('Overview')});link('Create an account',register);link('Forgot password?',reset)}
+function register(){start('Create your account');codeButton(form(['name','phone','email','code','password'],'Create account',async d=>{token=(await api('register',d)).token;sessionStorage.setItem('t',token);await load('Overview')}));link('Back to sign in',signIn)}
+function reset(){start('Reset password');codeButton(form(['email','code','password'],'Set new password',async d=>{await api('reset',d);signIn();say('Password updated. Sign in.')}));link('Back to sign in',signIn)}
+function signOut(){token='';D=null;sessionStorage.removeItem('t');signIn()}
+async function load(tab){D=await api('data');show(tab)}
+const label=s=>s==='NEW ENQUIRY'||s==='CONTACTED'?'Pending':s[0]+s.slice(1).toLowerCase();
+function card(a){const c=el('article');el('h2',a.treatment,c);el('div',a.date+', '+a.time,c);el('div','Status: '+label(a.status),c);if(a.message)el('div',a.message,c);
+if(a.request){el('p','Waiting for the clinic: '+a.request.split('|').join(' ').toLowerCase()+' request',c);return}
+if(a.status==='CANCELLED'||a.status==='COMPLETED'||a.date<D.today)return;
+const send=async d=>{await api('change',{...d,id:a.id});await load('My appointments');say('Request sent. The clinic will confirm it.')};
+const x=el('button','Request cancellation',c);x.className='alt';x.onclick=()=>run(()=>send({type:'cancel'}));
+const det=el('details','',c);el('summary','Request a reschedule',det);form(['date','time'],'Send reschedule request',d=>send({...d,type:'reschedule'}),{},det)}
+function show(tab){V.textContent='';const n=el('nav');['Overview','My appointments','Book','Profile','Sign out'].forEach(t=>{const b=el('button',t,n);if(t!==tab)b.className='alt';b.onclick=()=>{say('');t==='Sign out'?run(async()=>{try{await api('logout')}finally{signOut()}}):run(()=>load(t))}});
+const up=D.items.filter(a=>a.date>=D.today&&a.status!=='CANCELLED'&&a.status!=='COMPLETED'),past=D.items.filter(a=>!up.includes(a));
+if(tab==='Overview'){el('h1','Hello, '+D.profile.name);el('h2','Upcoming appointments');up.forEach(card);if(!up.length)el('p','None yet. Choose Book to request one.');el('h2','Previous appointments');past.forEach(card);if(!past.length)el('p','None yet.')}
+if(tab==='My appointments'){el('h1',tab);D.items.forEach(card);if(!D.items.length)el('p','No appointments yet.')}
+if(tab==='Book'){el('h1','Request an appointment');let ref=crypto.randomUUID();form(['treatment','date','time','message'],'Request appointment',async d=>{await api('book',{...d,ref});await load('My appointments');say('Thank you! Your appointment request has been received. Our team will contact you shortly.')})}
+if(tab==='Profile'){el('h1','My profile');const f=form(['name','phone','email','code'],'Save changes',async d=>{await api('profile',d);await load(tab);say('Profile saved.')},D.profile);codeButton(f);el('p','A code is needed only if you change your email.')}}
+token?run(()=>load('Overview')):signIn();
+</script></body></html>
